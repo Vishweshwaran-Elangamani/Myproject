@@ -45,19 +45,23 @@ export function EmployeeDashboard({
   const referrals = (data && data.referrals) ? data.referrals : [];
   const referralLimits = (data && data.referralLimits) ? data.referralLimits : {};
   const earnings = (data && data.earnings) ? data.earnings : [];
-  // Debug: log referralLimits mapping and user.id on every render
+
+  // Resolve a currentUser from backend data.users first, fallback to the passed-in user prop
+  const currentUser = users.find((u: any) => u?.id?.toString() === user?.id?.toString()) ?? user;
+
+  // Debug: log referralLimits mapping and user id on every render
   React.useEffect(() => {
-    console.log('EmployeeDashboard referralLimits:', referralLimits, 'user.id:', user.id);
-    const userLimit = referralLimits[user.id] ?? 5;
+    console.log('EmployeeDashboard referralLimits:', referralLimits, 'currentUser.id:', currentUser?.id);
+    const userLimit = referralLimits[currentUser?.id] ?? 5;
     console.log('EmployeeDashboard userLimit:', userLimit);
-  }, [referralLimits, user.id]);
+  }, [referralLimits, currentUser?.id]);
 
   const [activeView, setActiveView] = useState('profile');
   // Only show password dialog once after login, not on every refresh
   // Show password dialog only on initial login, never on refresh, persist across tabs
-  const passwordDialogKey = `passwordDialogShown_${user.id}`;
+  const passwordDialogKey = `passwordDialogShown_${currentUser?.id}`;
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(() => {
-    if (user.firstLogin && !localStorage.getItem(passwordDialogKey)) {
+    if (currentUser?.firstLogin && !localStorage.getItem(passwordDialogKey)) {
       localStorage.setItem(passwordDialogKey, 'true');
       return true;
     }
@@ -65,6 +69,7 @@ export function EmployeeDashboard({
   });
   // Reset dialog shown flag on logout
   const handleLogoutWrapper = () => {
+    // remove flag for current backend-backed user id
     localStorage.removeItem(passwordDialogKey);
     onLogout();
   };
@@ -89,9 +94,10 @@ export function EmployeeDashboard({
     submittedAt?: string;
   }
 
-  const userReferrals: Referral[] = referrals.filter((r: Referral) => r.employeeId === user.id);
+  // derive referrals for the resolved backend-backed user
+  const userReferrals: Referral[] = referrals.filter((r: Referral) => r.employeeId === currentUser?.id);
   // Always use the latest referral limit from backend
-  const userLimit = referralLimits[user.id] ?? 5;
+  const userLimit = referralLimits[currentUser?.id] ?? 5;
   // Debug: log the userLimit value
   console.log('EmployeeDashboard userLimit:', userLimit);
   interface Referral {
@@ -114,7 +120,7 @@ export function EmployeeDashboard({
   }
 
   const userEarnings: UserEarning[] = earnings.filter((e: UserEarning) => {
-    const referral: Referral | undefined = referrals.find((r: Referral) => r.id === e.referralId && r.employeeId === user.id);
+    const referral: Referral | undefined = referrals.find((r: Referral) => r.id === e.referralId && r.employeeId === currentUser?.id);
     return referral && referral.status === "Confirmed";
   });
   interface Earning {
@@ -145,12 +151,13 @@ export function EmployeeDashboard({
       return;
     }
     api.changeEmployeePassword(
-      Number(user.id),
+      Number(currentUser?.id),
       passwordForm.current,
       passwordForm.new,
       passwordForm.confirm
     ).then(() => {
-      const updatedUser = { ...user, password: passwordForm.new, firstLogin: false };
+      // update the resolved currentUser so UI receives project/designation/workplace together with updated password/firstLogin
+      const updatedUser = { ...currentUser, password: passwordForm.new, firstLogin: false };
       updateCurrentUser(updatedUser);
       setPasswordForm({ current: '', new: '', confirm: '' });
       setIsPasswordDialogOpen(false);
@@ -159,7 +166,6 @@ export function EmployeeDashboard({
     }).catch((err: { message?: string }) => {
       toast.error('Failed to update password: ' + (err && err.message ? err.message : ''));
     });
-    toast.success('Password updated successfully');
   };
 
   interface ReferralForm {
@@ -210,7 +216,7 @@ export function EmployeeDashboard({
       return;
     }
     formData.append('jobId', (selectedJob as Job).id.toString());
-    formData.append('employeeId', user.id.toString());
+    formData.append('employeeId', currentUser?.id?.toString() ?? '');
     formData.append('resume', referralForm.resume);
     try {
       await fetch('http://localhost:5019/api/employee/referral-with-pdf', {
@@ -270,7 +276,7 @@ export function EmployeeDashboard({
         <Sidebar>
           <SidebarHeader className="p-4">
             <h2>Employee Portal</h2>
-            <p className="text-sm text-muted-foreground">{user.name}</p>
+            <p className="text-sm text-muted-foreground">{/* show resolved user */}{currentUser?.name}</p>
           </SidebarHeader>
           <SidebarContent>
             <SidebarMenu>
@@ -288,7 +294,7 @@ export function EmployeeDashboard({
             </SidebarMenu>
           </SidebarContent>
           <SidebarFooter className="p-4">
-            <Button variant="outline" onClick={onLogout} className="w-full">
+            <Button variant="outline" onClick={handleLogoutWrapper} className="w-full">
               <LogOut className="h-4 w-4 mr-2" />
               Logout
             </Button>
@@ -313,27 +319,27 @@ export function EmployeeDashboard({
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <Label>Name</Label>
-                      <p>{user.name}</p>
+                      <p>{currentUser?.name}</p>
                     </div>
                     <div>
                       <Label>Role</Label>
-                      <p>{user.role}</p>
+                      <p>{currentUser?.role}</p>
                     </div>
                     <div>
                       <Label>Project</Label>
-                      <p>{user.project}</p>
+                      <p>{currentUser?.project}</p>
                     </div>
                     <div>
                       <Label>Place of Work</Label>
-                      <p>{user.workplace}</p>
+                      <p>{currentUser?.workplace}</p>
                     </div>
                     <div>
                       <Label>Designation</Label>
-                      <p>{user.designation}</p>
+                      <p>{currentUser?.designation}</p>
                     </div>
                     <div>
                       <Label>Email</Label>
-                      <p>{user.email}</p>
+                      <p>{currentUser?.email}</p>
                     </div>
                   </div>
                 </CardContent>
